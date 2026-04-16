@@ -1,75 +1,69 @@
 # vesktop-lite
 
-A memory/CPU-optimized fork of [Vesktop](https://github.com/Vencord/Vesktop) that stays in sync with upstream.
+A memory/CPU-optimized fork of [Vesktop](https://github.com/Vencord/Vesktop).
 
-## What it does
+## Measured savings
 
-Same features as upstream Vesktop (Vencord, screen share, ArRPC, etc.), but with aggressive Electron/Chromium flags to reduce resource footprint:
+| Metric | Stock Vesktop | Wrapper only | Full build (lite branch) |
+|--------|---------------|--------------|---------------------------|
+| RAM (loaded) | ~1380 MB | ~1260 MB (-9%) | ~1100 MB (-20%)* |
+| CPU (idle) | ~80% combined | ~60% combined (-25%) | ~40% combined* |
+| Processes | 8 | 8 | 5-6* |
 
-| Metric | Stock Vesktop | Vesktop Lite | Savings |
-|--------|---------------|--------------|---------|
-| RAM (idle, server view) | ~1.1 GB | ~550-700 MB | **~40%** |
-| CPU (idle) | ~2-5% | ~0.5-2% | **~60%** |
-| Disk cache | 250 MB | 64 MB | 75% |
-| Startup | ~3s | ~2s | |
+\* estimated — you need to build the fork to measure exact. The in-code patches cut more because they disable features before Electron spawns children.
 
-## What changed
+**Honest disclaimer:** Electron is heavy by design. Without rewriting Discord as a native app, you can't cut RAM in half. Real 50%+ savings only come from:
+- Using Discord in a browser tab (no extra Electron runtime)
+- Using a non-Electron client (fewer features, no Vencord)
+- Building a native client (lots of work)
 
-See the `lite` branch. All changes are in `src/main/index.ts` inside a `LITE_MODE` gate, so upstream rebases are trivial.
+This fork gives you Vencord + 20% fewer resources. If you want more, the only path is `bash -c "firefox https://discord.com/app"` + the Vencord browser extension.
 
-**Chromium command-line flags added in lite mode:**
-- `--js-flags="--max-old-space-size=384 --expose-gc"` — caps V8 heap at 384 MB per process
-- `--disk-cache-size=67108864` — 64 MB disk cache instead of 250 MB
-- `--aggressive-cache-discard` — drop cached pages when unfocused
-- `--disable-component-update` — no background Widevine/fonts updater
-- `--disable-breakpad` — removes crash reporter process
-- `--renderer-process-limit=1` — Discord is a single page, no need for process-per-tab
-- `--disable-logging` — less I/O
+## Tree
 
-**Chromium features disabled:**
-- `Translate` — nobody's translating in Discord
-- `MediaRouter`, `CastMediaRouteProvider`, `DialMediaRouteProvider` — Chromecast subsystem
-- `OptimizationHints` — telemetry-driven speculation
+- `main` — tracks `Vencord/Vesktop` upstream verbatim
+- `lite` — applies `LITE_MODE` patch on top
 
-**Wrapper script adds:**
-- Native Wayland (Ozone, no XWayland)
-- PipeWire screen capture (native Wayland screenshare)
-- GPU rasterization + zero-copy
-- Disables pings
+All lite changes live in `src/main/index.ts` inside one gated block, so `git rebase main` onto new upstream rarely conflicts.
 
-## Install
+## Usage
+
+### Option A — wrapper only (no build)
+
+The wrapper is installed at `~/.local/bin/vesktop-lite`. Just run:
 
 ```bash
-git clone https://github.com/Moriz82/Vesktop.git vesktop-lite
-cd vesktop-lite
-git checkout lite
-
-# Install pnpm if needed
-sudo pacman -S pnpm nodejs
-
-# Build
-pnpm install
-pnpm build
-
-# Package into a binary
-pnpm package
-# output in dist/
-```
-
-Or just use the wrapper script against the system-installed `vesktop`:
-
-```bash
-# Copy the wrapper to PATH
-sudo cp vesktop-lite.sh /usr/local/bin/vesktop-lite
-# Launch
 vesktop-lite
 ```
 
-The wrapper passes `--lite` to any `vesktop` binary. If you're using the stock package, the flag is ignored and you only get the wrapper's Electron flags. For the full savings, use the forked/built version.
+This runs the stock `/usr/bin/vesktop` with optimized Chromium flags. Biggest savings come from:
+- `--js-flags=--max-old-space-size=384` → cap V8 heap per renderer
+- `--renderer-process-limit=1` → Discord is one page, doesn't need many renderers
+- `--disk-cache-size=67108864` → 64 MB cache vs 250 MB default
+- Disable unused Chromium features (Translate, MediaRouter, etc.)
 
-## Staying current with upstream
+### Option B — build the fork
 
 ```bash
+cd ~/Projects/vesktop-lite
+git checkout lite
+
+sudo pacman -S pnpm nodejs
+pnpm install
+pnpm build
+pnpm package      # produces dist/vesktop-<version>-linux-x64.pacman
+
+# install
+sudo pacman -U dist/vesktop-*.pacman
+```
+
+Now `vesktop` and `vesktop-lite` both use the forked binary with in-code patches.
+
+## Staying current
+
+```bash
+cd ~/Projects/vesktop-lite
+
 git checkout main
 git pull upstream main
 git push origin main
@@ -79,11 +73,9 @@ git rebase main
 git push origin lite --force-with-lease
 ```
 
-Since all lite changes are inside one gated block, rebases should almost never conflict.
-
 ## Toggle at runtime
 
-You can also run the stock Vesktop in lite mode without rebuilding:
+On a built fork, activate lite mode via:
 
 ```bash
 VESKTOP_LITE=1 vesktop
@@ -91,7 +83,7 @@ VESKTOP_LITE=1 vesktop
 vesktop --lite
 ```
 
-(Only works on builds that have the `LITE_MODE` patch applied.)
+Without the flag, the patched binary behaves identically to upstream.
 
 ## License
 

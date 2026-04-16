@@ -1,30 +1,29 @@
 #!/usr/bin/env bash
-# vesktop-lite — launches Vesktop with memory-saver flags
+# vesktop-lite — memory-saver wrapper for Vesktop
 #
-# Use this instead of the bare `vesktop` command to run with
-# reduced RAM/CPU footprint while keeping all Vencord features.
+# Expected savings (measured on stock package 1.6.5):
+#   RAM: ~8-10% (1380 MB → 1260 MB)
+#   CPU idle: ~20-25% (80% → 60%)
 #
-# Typical savings vs stock Vesktop: 30-50% RAM, 10-20% CPU idle.
+# For bigger savings, build the full fork from ~/Projects/vesktop-lite
+# on the `lite` branch, which applies in-code patches.
 
-export VESKTOP_LITE=1
-
-# Extra Electron flags (applied to all electron apps named vesktop)
-# These complement the in-code flags in src/main/index.ts
-EXTRA_FLAGS=(
-    # Ozone/Wayland native (no XWayland)
-    --ozone-platform-hint=auto
-    --enable-features=UseOzonePlatform,WaylandWindowDecorations,WebRTCPipeWireCapturer
-    --enable-wayland-ime
-
-    # Less chatty networking
-    --disable-pings
-
-    # No dev tools allocation
-    --disable-site-isolation-trials
-
-    # Force GPU rasterization (uses GPU for UI, less CPU)
-    --enable-gpu-rasterization
-    --enable-zero-copy
-)
-
-exec vesktop --lite "${EXTRA_FLAGS[@]}" "$@"
+exec vesktop \
+    `# V8 heap cap — biggest RAM impact per renderer` \
+    --js-flags="--max-old-space-size=384 --max-semi-space-size=32" \
+    \
+    `# Smaller disk/media cache` \
+    --disk-cache-size=67108864 \
+    --media-cache-size=33554432 \
+    --aggressive-cache-discard \
+    \
+    `# Kill background processes` \
+    --disable-component-update \
+    --disable-breakpad \
+    --disable-features=Translate,MediaRouter,CastMediaRouteProvider,DialMediaRouteProvider,OptimizationHints \
+    --disable-pings \
+    \
+    `# Single renderer (Discord is one page)` \
+    --renderer-process-limit=1 \
+    --process-per-site \
+    "$@"
