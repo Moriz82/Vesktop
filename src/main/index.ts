@@ -65,6 +65,37 @@ function init() {
     app.commandLine.appendSwitch("disable-renderer-backgrounding");
     app.commandLine.appendSwitch("disable-background-timer-throttling");
     app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+
+    // ============================================================
+    // vesktop-lite memory optimizations
+    // Enable by setting VESKTOP_LITE=1 in env, or always-on by
+    // flipping the check below to `if (true)`.
+    // ============================================================
+    const LITE_MODE = process.env.VESKTOP_LITE === "1" || process.argv.includes("--lite");
+    if (LITE_MODE) {
+        console.log("[vesktop-lite] memory-saver flags enabled");
+        // Cap V8 heap per renderer process (default is ~2GB)
+        app.commandLine.appendSwitch("js-flags", "--max-old-space-size=384 --expose-gc");
+        // Smaller disk cache (default 250MB → 64MB)
+        app.commandLine.appendSwitch("disk-cache-size", "67108864");
+        // Aggressively discard inactive tab memory
+        app.commandLine.appendSwitch("aggressive-cache-discard");
+        // Skip component updater (less network + memory)
+        app.commandLine.appendSwitch("disable-component-update");
+        // No crash reporter process
+        app.commandLine.appendSwitch("disable-breakpad");
+        // Disable logging / pings
+        app.commandLine.appendSwitch("disable-logging");
+        // Reduce renderer limit (Discord is one page, doesn't need many)
+        app.commandLine.appendSwitch("renderer-process-limit", "1");
+        // Disable unused features that still allocate memory
+        disabledFeatures.add("Translate");
+        disabledFeatures.add("MediaRouter");
+        disabledFeatures.add("OptimizationHints");
+        disabledFeatures.add("DialMediaRouteProvider");
+        disabledFeatures.add("CastMediaRouteProvider");
+    }
+    // ============================================================
     if (process.platform === "win32") {
         disabledFeatures.add("CalculateNativeWinOcclusion");
     }
